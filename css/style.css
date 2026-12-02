@@ -24,6 +24,8 @@
 
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 html{-webkit-text-size-adjust:100%;}
+/* hidden 属性优先于组件自带的 display（否则 .btn 的 inline-flex 会把 hidden 顶掉） */
+[hidden]{display:none !important;}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5;}
 ::-webkit-scrollbar{width:0;height:0;}
 button{font-family:inherit;}
