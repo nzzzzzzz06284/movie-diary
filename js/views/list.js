@@ -379,8 +379,7 @@ App.views.list = (function () {
     });
     root.querySelectorAll('#tvStatusSeg .seg-btn').forEach(b => b.onclick = () => {
       state.tvFilter = b.dataset.tvf;
-      root.querySelectorAll('#tvStatusSeg .seg-btn').forEach(x => x.classList.toggle('active', x === b));
-      renderLibrary();
+      render(param, root);   // 整页重渲染：切到「想看」时要同步出现「多选归入看过」按钮
     });
     bindLongPressLibrary(root);
   }
