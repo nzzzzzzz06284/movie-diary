@@ -3,7 +3,7 @@ window.App = window.App || {};
 App.views = App.views || {};
 
 App.views.list = (function () {
-  let state = { query: '', tags: new Set(), year: '', selecting: false, selSet: new Set(), media: 'all', tvFilter: 'all' };
+  let state = { query: '', tags: new Set(), year: '', selecting: false, selSet: new Set(), media: 'all', tvFilter: 'all', batchAction: 'delete' };
   let records = [];
   let key = '';
   let curRoot = null, curParam = null;   // 当前 root/param，供子控件重渲染
@@ -164,7 +164,7 @@ App.views.list = (function () {
     box.querySelectorAll('.result-row').forEach(r => r.onclick = () => {
       if (r.classList.contains('added')) { App.util.toast('这部已在你的影音库'); return; }
       // 加入后停留在搜索结果里，方便继续搜下一部（不跳转）
-      quickAdd({ tmdbId: r.dataset.tmdb, title: r.dataset.title, year: r.dataset.year, posterUrl: r.dataset.poster, overview: r.dataset.over }, true, () => {
+      quickAdd({ tmdbId: r.dataset.tmdb, title: r.dataset.title, year: r.dataset.year, posterUrl: r.dataset.poster, overview: r.dataset.over, mediaType: state.media === 'tv' ? 'tv' : 'movie' }, true, () => {
         r.classList.add('added');
         const a = r.querySelector('.sr-action'); if (a) a.innerHTML = '<span class="badge-done">已在库</span>';
       });
@@ -206,7 +206,7 @@ App.views.list = (function () {
             <span>第</span><button type="button" class="stp" id="qaSMinus">−</button><span class="stp-val" id="qaS">1</span><button type="button" class="stp" id="qaSPlus">＋</button>
             <span>季 · 第</span><button type="button" class="stp" id="qaEMinus">−</button><span class="stp-val" id="qaE">0</span><button type="button" class="stp" id="qaEPlus">＋</button><span>集</span>
           </div>
-          <label class="unk-toggle" style="margin-top:8px"><input type="checkbox" id="qaDone"> 已经看完</label>
+          <label class="unk-toggle" style="margin-top:8px"><input type="checkbox" id="qaDone" checked> 已经看完</label>
         </div>` : ''}
         <div class="field"><label>快速评分（可留空，进详情再评）</label><div class="stars" id="qaStars"></div></div>
         <div style="display:flex;gap:10px;margin-top:6px">
@@ -256,6 +256,7 @@ App.views.list = (function () {
       if (isTv) {
         const s = mask.querySelector('#qaS'), e = mask.querySelector('#qaE'), done = mask.querySelector('#qaDone');
         rec.tv = { season: parseInt(s.textContent, 10) || 1, episode: parseInt(e.textContent, 10) || 0, completed: !!(done && done.checked), totalEpisodes: 0, totalSeasons: 0, seasons: [] };
+        if (rec.tv.completed && !rec.tv.episode) rec.tv.episode = 1;   // 直接归入「看过」时集数别显示 0
       }
       const finish = (r) => App.db.saveRecord(r).then(() => { mask.remove(); App.util.toast('已加入' + (isTv ? '剧集库' : '影音库')); App.audio.sfx('success'); if (onAdded) onAdded(r); });
       // 点选时自动补全导演 / 演员，确保资料正确
@@ -263,7 +264,7 @@ App.views.list = (function () {
         const enricher = isTv ? App.tmdb.tvDetails(seed.tmdbId, key) : App.tmdb.details(seed.tmdbId, key);
         enricher.then(d => {
           rec.director = d.director || ''; rec.cast = d.cast || []; rec.castInfo = d.castInfo || []; rec.overview = d.overview || rec.overview; rec.year = d.year || seed.year; rec.genres = d.genres || [];
-          if (isTv && rec.tv) { rec.tv.totalEpisodes = d.totalEpisodes || 0; rec.tv.totalSeasons = d.totalSeasons || 0; rec.tv.seasons = d.seasons || []; }
+          if (isTv && rec.tv) { rec.tv.totalEpisodes = d.totalEpisodes || 0; rec.tv.totalSeasons = d.totalSeasons || 0; rec.tv.seasons = d.seasons || []; if (rec.tv.completed && rec.tv.totalEpisodes && rec.tv.episode <= 1) rec.tv.episode = rec.tv.totalEpisodes; }
           finish(rec);
         }).catch(() => finish(rec));
       } else finish(rec);
@@ -285,7 +286,8 @@ App.views.list = (function () {
     if (!key) { renderLibrary(); return; }  // 没密钥：直接在本地库里按片名过滤（grid 已按 query 过滤）
     renderLibrary(); // 有密钥时也同步过滤本地库，搜索结果里能直接点我的电影进去编辑
     const my = ++srSeq;
-    App.tmdb.search(q, key)
+    const searcher = state.media === 'tv' ? App.tmdb.searchTv : App.tmdb.search;
+    searcher(q, key)
       .then(list => {
         if (my !== srSeq) return;   // 已经有更新的搜索了，丢弃这份旧结果
         if (!list.length) renderResultsMsg('没找到相关电影，可手动添加', true); else renderResults(list);
@@ -323,7 +325,8 @@ App.views.list = (function () {
         </div>` : ''}
         <div class="section-title" style="margin-top:10px">我的影音库 <span class="hint" id="listCountHint">${records.length} 部</span>
           <span class="ml-auto" style="display:flex;gap:8px;margin-left:auto">
-            <button class="btn sm ghost" id="listDup">清除重复</button>
+            ${!(state.media === 'tv' && state.tvFilter === 'want') ? `<button class="btn sm ghost" id="listDup">清除重复</button>` : ''}
+            ${state.media === 'tv' && state.tvFilter === 'want' ? `<button class="btn sm primary" id="listMarkMulti">多选归入看过</button>` : ''}
             <button class="btn sm" id="listMulti">多选删除</button>
           </span>
         </div>
@@ -332,13 +335,18 @@ App.views.list = (function () {
       </div>
       <div id="listBatchBar" class="fab-select" hidden>
         <span class="sel-count" id="listCount">已选 0 部</span>
+        <button class="btn primary fab-add" id="listMark" hidden>归入看过</button>
         <button class="btn primary fab-add" id="listBatchEdit">批量编辑</button>
         <button class="btn danger fab-add" id="listDel">删除</button>
       </div>`;
     renderFilters();
     renderLibrary();
     const multi = document.getElementById('listMulti');
-    if (multi) multi.onclick = () => { if (state.selecting) exitMulti(); else enterMulti(); };
+    if (multi) multi.onclick = () => { if (state.selecting) exitMulti(); else enterMulti('delete'); };
+    const markMulti = document.getElementById('listMarkMulti');
+    if (markMulti) markMulti.onclick = () => { if (state.selecting) exitMulti(); else enterMulti('watched'); };
+    const markBtn = document.getElementById('listMark');
+    if (markBtn) markBtn.onclick = markWatched;
     const dup = document.getElementById('listDup');
     if (dup) dup.onclick = clearDuplicates;
     const cancel = document.getElementById('listCancel');
@@ -381,19 +389,45 @@ App.views.list = (function () {
     const bar = document.getElementById('listBatchBar');
     if (!bar) return;
     const c = document.getElementById('listCount'); if (c) c.textContent = '已选 ' + state.selSet.size + ' 部';
-    const d = document.getElementById('listDel'); if (d) d.style.opacity = state.selSet.size ? '1' : '.5';
+    const d = document.getElementById('listDel');
+    if (d) { d.style.opacity = state.selSet.size ? '1' : '.5'; d.hidden = state.batchAction === 'watched'; }
+    const be = document.getElementById('listBatchEdit');
+    if (be) be.hidden = state.batchAction === 'watched';
+    const mk = document.getElementById('listMark');
+    if (mk) { mk.hidden = state.batchAction !== 'watched'; mk.style.opacity = state.selSet.size ? '1' : '.5'; }
   }
-  function enterMulti() {
+  function enterMulti(action) {
     state.selecting = true; state.selSet.clear();
+    state.batchAction = action || 'delete';
     const bar = document.getElementById('listBatchBar'); if (bar) bar.hidden = false;
-    const btn = document.getElementById('listMulti'); if (btn) btn.textContent = '完成';
+    const b1 = document.getElementById('listMulti'); if (b1) b1.textContent = '完成';
+    const b2 = document.getElementById('listMarkMulti'); if (b2) b2.textContent = '完成';
     updateListBatch(); renderLibrary();
   }
   function exitMulti() {
     state.selecting = false; state.selSet.clear();
     const bar = document.getElementById('listBatchBar'); if (bar) bar.hidden = true;
-    const btn = document.getElementById('listMulti'); if (btn) btn.textContent = '多选删除';
+    const b1 = document.getElementById('listMulti'); if (b1) b1.textContent = '多选删除';
+    const b2 = document.getElementById('listMarkMulti'); if (b2) b2.textContent = '多选归入看过';
     renderLibrary();
+  }
+
+  // 批量把选中的剧集归入「看过」
+  function markWatched() {
+    const ids = [...state.selSet];
+    if (!ids.length) { App.util.toast('先选几部再点归入看过'); return; }
+    App.util.toast('正在归入看过…');
+    Promise.all(ids.map(id => App.db.getRecord(id).then(r => {
+      if (!r) return;
+      r.tv = r.tv || { season: 1, episode: 1, totalEpisodes: 0, totalSeasons: 0, seasons: [] };
+      r.tv.completed = true;
+      if (!r.tv.episode && r.tv.totalEpisodes) r.tv.episode = r.tv.totalEpisodes;
+      if (!r.tv.episode) r.tv.episode = 1;
+      r.updatedAt = Date.now();
+      return App.db.saveRecord(r);
+    }))).then(() => { exitMulti(); return reload(); })
+      .then(() => { renderFilters(); renderLibrary(); App.util.toast('已归入看过 ' + ids.length + ' 部'); App.audio.sfx('success'); })
+      .catch(() => App.util.toast('操作失败，请重试'));
   }
   // 通用确认弹窗，返回 Promise<boolean>
   function confirmModal(msg) {
