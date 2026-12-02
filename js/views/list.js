@@ -399,15 +399,19 @@ App.views.list = (function () {
     state.selecting = true; state.selSet.clear();
     state.batchAction = action || 'delete';
     const bar = document.getElementById('listBatchBar'); if (bar) bar.hidden = false;
-    const b1 = document.getElementById('listMulti'); if (b1) b1.textContent = '完成';
-    const b2 = document.getElementById('listMarkMulti'); if (b2) b2.textContent = '完成';
+    const b1 = document.getElementById('listMulti');
+    const b2 = document.getElementById('listMarkMulti');
+    if (b1) { b1.textContent = '完成'; b1.hidden = state.batchAction === 'watched'; }
+    if (b2) { b2.textContent = '完成'; b2.hidden = state.batchAction !== 'watched'; }
     updateListBatch(); renderLibrary();
   }
   function exitMulti() {
     state.selecting = false; state.selSet.clear();
     const bar = document.getElementById('listBatchBar'); if (bar) bar.hidden = true;
-    const b1 = document.getElementById('listMulti'); if (b1) b1.textContent = '多选删除';
-    const b2 = document.getElementById('listMarkMulti'); if (b2) b2.textContent = '多选归入看过';
+    const b1 = document.getElementById('listMulti');
+    const b2 = document.getElementById('listMarkMulti');
+    if (b1) { b1.textContent = '多选删除'; b1.hidden = false; }
+    if (b2) { b2.textContent = '多选归入看过'; b2.hidden = false; }
     renderLibrary();
   }
 
