@@ -225,10 +225,10 @@ App.views.discover = (function () {
         const opts = { tmdbId: seed.tmdbId, title: seed.title, poster: seed.poster, year: seed.year, overview: seed.overview, alreadyInLibrary: () => inLibrary(seed) };
         if (isTv) {
           opts.mediaType = 'tv';
-          opts.tv = { season: 1, episode: 0, completed: false, totalEpisodes: 0, totalSeasons: 0, seasons: [] };
+          opts.tv = { season: 1, episode: 0, completed: true, totalEpisodes: 0, totalSeasons: 0, seasons: [] }; // 搜索加入默认归入「看过」
           opts.enrich = false;
           const finish = (d) => {
-            if (d) { opts.tv.totalEpisodes = d.totalEpisodes || 0; opts.tv.totalSeasons = d.totalSeasons || 0; opts.tv.seasons = d.seasons || []; }
+            if (d) { opts.tv.totalEpisodes = d.totalEpisodes || 0; opts.tv.totalSeasons = d.totalSeasons || 0; opts.tv.seasons = d.seasons || []; opts.tv.episode = d.totalEpisodes || 1; }
             App.util.addToLibrary(opts).then(markAdded);
           };
           if (state.key) App.tmdb.tvDetails(seed.tmdbId, state.key).then(finish).catch(() => finish(null));
@@ -307,7 +307,7 @@ App.views.discover = (function () {
             <span>第</span><button type="button" class="stp" id="qaSMinus">−</button><span class="stp-val" id="qaS">1</span><button type="button" class="stp" id="qaSPlus">＋</button>
             <span>季 · 第</span><button type="button" class="stp" id="qaEMinus">−</button><span class="stp-val" id="qaE">0</span><button type="button" class="stp" id="qaEPlus">＋</button><span>集</span>
           </div>
-          <label class="unk-toggle" style="margin-top:8px"><input type="checkbox" id="qaDone"> 已经看完</label>
+          <label class="unk-toggle" style="margin-top:8px"><input type="checkbox" id="qaDone" checked> 已经看完</label>
         </div>` : ''}
         <div class="field"><label>快速评分（可留空，进详情再评）</label><div class="stars" id="qaStars"></div></div>
         <div style="display:flex;gap:10px;margin-top:6px">
@@ -339,6 +339,7 @@ App.views.discover = (function () {
         const s = mask.querySelector('#qaS'), e = mask.querySelector('#qaE'), done = mask.querySelector('#qaDone');
         opts.mediaType = 'tv';
         opts.tv = { season: parseInt(s.textContent, 10) || 1, episode: parseInt(e.textContent, 10) || 0, completed: !!(done && done.checked), totalEpisodes: 0, totalSeasons: 0, seasons: [] };
+        if (opts.tv.completed && !opts.tv.episode) opts.tv.episode = 1;
       }
       const rec = makeRecord(seed, opts);
       const finish = (r) => App.db.saveRecord(r).then(() => { mask.remove(); App.util.toast('已加入我的' + (isTv ? '剧集库' : '影音库') + ''); App.audio.sfx('success'); reload().then(renderGrid); });
@@ -346,7 +347,7 @@ App.views.discover = (function () {
         const enricher = isTv ? App.tmdb.tvDetails(seed.tmdbId, state.key) : App.tmdb.details(seed.tmdbId, state.key);
         enricher.then(d => {
           rec.director = d.director || ''; rec.cast = d.cast || []; rec.castInfo = d.castInfo || []; rec.overview = d.overview || rec.overview; rec.year = d.year || seed.year; rec.genres = d.genres || [];
-          if (isTv && rec.tv) { rec.tv.totalEpisodes = d.totalEpisodes || 0; rec.tv.totalSeasons = d.totalSeasons || 0; rec.tv.seasons = d.seasons || []; }
+          if (isTv && rec.tv) { rec.tv.totalEpisodes = d.totalEpisodes || 0; rec.tv.totalSeasons = d.totalSeasons || 0; rec.tv.seasons = d.seasons || []; if (rec.tv.completed && rec.tv.totalEpisodes && rec.tv.episode <= 1) rec.tv.episode = rec.tv.totalEpisodes; }
           finish(rec);
         }).catch(() => finish(rec));
       } else finish(rec);
@@ -372,14 +373,14 @@ App.views.discover = (function () {
       }
       const m = picks[i++];
       const opts = { date: '', unknown: false, note: '', rating: 0 };
-      if (isTv) { opts.mediaType = 'tv'; opts.tv = { season: 1, episode: 0, completed: false, totalEpisodes: 0, totalSeasons: 0, seasons: [] }; }
+      if (isTv) { opts.mediaType = 'tv'; opts.tv = { season: 1, episode: 0, completed: true, totalEpisodes: 0, totalSeasons: 0, seasons: [] }; } // 批量加入默认归入「看过」
       const rec = makeRecord(m, opts);
       const finish = (r) => App.db.saveRecord(r).then(() => { ok++; next(); });
       if (m.tmdbId && state.key) {
         const enricher = isTv ? App.tmdb.tvDetails(m.tmdbId, state.key) : App.tmdb.details(m.tmdbId, state.key);
         enricher.then(d => {
           rec.director = d.director || ''; rec.cast = d.cast || []; rec.castInfo = d.castInfo || []; rec.overview = d.overview || rec.overview; rec.year = d.year || m.year; rec.genres = d.genres || [];
-          if (isTv && rec.tv) { rec.tv.totalEpisodes = d.totalEpisodes || 0; rec.tv.totalSeasons = d.totalSeasons || 0; rec.tv.seasons = d.seasons || []; }
+          if (isTv && rec.tv) { rec.tv.totalEpisodes = d.totalEpisodes || 0; rec.tv.totalSeasons = d.totalSeasons || 0; rec.tv.seasons = d.seasons || []; if (rec.tv.completed && rec.tv.totalEpisodes && rec.tv.episode <= 1) rec.tv.episode = rec.tv.totalEpisodes; }
           finish(rec);
         }).catch(() => finish(rec));
       } else finish(rec);
